@@ -1,0 +1,121 @@
+{
+  "data": "Millionaire Habits Dataset / synthetic sample_10k_rows",
+  "n_rows": 10000,
+  "target": "current synthetic millionaire_status (NOT future wealth)",
+  "splits": {
+    "train": 6000,
+    "validation": 2000,
+    "test": 2000
+  },
+  "candidate_features_core": [
+    "age",
+    "total_annual_income",
+    "savings_rate",
+    "monthly_investment_amount"
+  ],
+  "candidate_features_full": [
+    "age",
+    "employment_status",
+    "total_annual_income",
+    "savings_rate",
+    "automatic_savings",
+    "investment_frequency",
+    "monthly_investment_amount",
+    "credit_card_payment_behavior",
+    "high_interest_debt",
+    "emergency_fund_months",
+    "budgeting_frequency",
+    "financial_goal_setting"
+  ],
+  "validation_results": [
+    {
+      "model": "Forest \u00b7 4 inputs",
+      "n_inputs": 4,
+      "accuracy": 0.8025,
+      "roc_auc": 0.8814329063813777,
+      "brier": 0.1381574200319048
+    },
+    {
+      "model": "Logistic \u00b7 4 inputs",
+      "n_inputs": 4,
+      "accuracy": 0.7965,
+      "roc_auc": 0.872552387495706,
+      "brier": 0.143322401139995
+    },
+    {
+      "model": "Logistic \u00b7 12 inputs",
+      "n_inputs": 12,
+      "accuracy": 0.783,
+      "roc_auc": 0.8695567715234496,
+      "brier": 0.14474671433641784
+    },
+    {
+      "model": "Forest \u00b7 12 inputs",
+      "n_inputs": 12,
+      "accuracy": 0.799,
+      "roc_auc": 0.8780835419018174,
+      "brier": 0.14613918297631676
+    },
+    {
+      "model": "Dummy (base rate)",
+      "n_inputs": 4,
+      "accuracy": 0.574,
+      "roc_auc": 0.5,
+      "brier": 0.24452411111111108
+    }
+  ],
+  "selected_model": "Forest \u00b7 4 inputs",
+  "test_results": {
+    "model": "Forest \u00b7 4 inputs",
+    "n_inputs": 4,
+    "accuracy": 0.787,
+    "roc_auc": 0.8735147809004783,
+    "brier": 0.14310691896802755
+  },
+  "age_group_checks": [
+    {
+      "group": "Below 35",
+      "n": 149,
+      "label_share": 0.10067114093959731,
+      "accuracy": 0.8859060402684564,
+      "brier": 0.08130340251608031,
+      "auc": 0.8616915422885573
+    },
+    {
+      "group": "35 and older",
+      "n": 1851,
+      "label_share": 0.45272825499729874,
+      "accuracy": 0.7790383576445165,
+      "brier": 0.1480819184014906,
+      "auc": 0.8667925559610505
+    }
+  ],
+  "permutation_importance": [
+    {
+      "feature": "total_annual_income",
+      "brier_increase_mean": 0.10983538635583563,
+      "brier_increase_sd": 0.005239017602650661
+    },
+    {
+      "feature": "savings_rate",
+      "brier_increase_mean": 0.038902954318493624,
+      "brier_increase_sd": 0.0013794614116249939
+    },
+    {
+      "feature": "age",
+      "brier_increase_mean": 0.03178183927273447,
+      "brier_increase_sd": 0.0038723934424777988
+    },
+    {
+      "feature": "monthly_investment_amount",
+      "brier_increase_mean": 0.008159016672558495,
+      "brier_increase_sd": 0.001005684802344136
+    }
+  ],
+  "limitations": [
+    "Data are synthetic and can encode arbitrary assumptions.",
+    "Target is existing net worth >= $1M, not future millionaire status.",
+    "Permutation importance is not causal evidence.",
+    "No model score is a real-world probability of becoming wealthy."
+  ]
+}
