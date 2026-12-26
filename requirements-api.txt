@@ -1,0 +1,9 @@
+# Install into the existing M0/M1 Python virtual environment.
+# Use the same environment to export and serve the model.
+fastapi>=0.110,<1
+uvicorn>=0.30,<1
+pydantic>=2,<3
+pandas>=2.1,<3
+scikit-learn>=1.5,<2
+joblib>=1.3,<2
+httpx>=0.27,<1  # for FastAPI TestClient in tests/test_api.py

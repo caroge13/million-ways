@@ -4,3 +4,9 @@ __pycache__/
 data/raw/
 *.joblib
 .env
+*.pyc
+models/*.joblib
+models/m1_metadata.json
+.DS_Store
+web/node_modules/
+web/dist/
