@@ -1,50 +1,51 @@
-import { useId } from 'react'
-import type { Question } from '../data/assessment'
-import { SKIPPED } from '../data/assessment'
+import { useId, useState } from 'react'
+import { SKIPPED, validateAnswer, type Question } from '../data/assessment'
 
 type Props = {
   question: Question
   value: string | undefined
-  error?: string | null
-  onChange: (value: string) => void
+  error: string | null
+  onChange: (answer: string) => void
+}
+
+const cleanInput = (text: string) => text.replace(/[,$%\s]/g, '').replace(/[^0-9.\-]/g, '')
+const formatted = (raw: string) => {
+  if (!raw || raw === '-' || raw === '.' || raw === '-.') return raw
+  const num = Number(raw)
+  return Number.isFinite(num) ? new Intl.NumberFormat('en-US', { maximumFractionDigits: 5 }).format(num) : raw
 }
 
 export default function QuestionField({ question, value, error, onChange }: Props) {
-  const inputId = useId()
-  const errorId = `${inputId}-error`
+  const [touched, setTouched] = useState(false)
+  const [focused, setFocused] = useState(false)
+  const id = useId()
+  const issue = error || (touched ? validateAnswer(question, value) : null)
+  const errorId = `${id}-error`
+  const unit = question.unit?.includes('USD') ? 'USD' : question.unit?.includes('%') ? '%' : question.unit ?? ''
   if (question.kind === 'choice') {
-    return <>
-      <div className="options" role="radiogroup" aria-label={question.title}>
-        {question.choices?.map((choice, index) => <button
-          key={choice.value}
-          type="button"
-          className={`option ${value === choice.value ? 'selected' : ''}`}
-          role="radio"
-          aria-checked={value === choice.value}
-          onClick={() => onChange(choice.value)}
-        ><span className="option-index">{String.fromCharCode(65 + index)}</span><span>{choice.label}</span><span className="option-tick" aria-hidden="true">{value === choice.value ? '✓' : ''}</span></button>)}
-      </div>
-      {error && <p className="input-error" role="alert">{error}</p>}
-    </>
+    return <div className="answer-group" role="radiogroup" aria-label={question.title}>
+      {question.choices?.map((choice, index) => <button key={choice.value} type="button" role="radio" aria-checked={value === choice.value}
+        className={`answer-option ${value === choice.value ? 'is-active' : ''}`}
+        onClick={() => { onChange(choice.value); setTouched(true) }}>
+        <span className="choice-index">{String(index + 1).padStart(2, '0')}</span>
+        <span>{choice.label}</span><span className="choice-indicator" aria-hidden="true">{value === choice.value ? '●' : '○'}</span>
+      </button>)}
+      {issue && <p id={errorId} className="form-error" role="alert">{issue}</p>}
+    </div>
   }
-  return <div className="number-field-wrap">
-    <label className="number-field-label" htmlFor={inputId}>YOUR ANSWER <span>{question.unit}</span></label>
-    <input
-      id={inputId}
-      className={`number-field ${error ? 'has-error' : ''}`}
-      type="number"
-      inputMode="decimal"
-      min={question.min}
-      max={question.max}
-      step={question.step ?? 'any'}
-      value={value === SKIPPED ? '' : (value ?? '')}
-      placeholder={question.placeholder}
-      onChange={event => onChange(event.target.value)}
-      aria-invalid={Boolean(error)}
-      aria-describedby={error ? errorId : undefined}
-    />
-    {error && <p id={errorId} className="input-error" role="alert">{error}</p>}
-    {question.note && <p className="field-note">{question.note}</p>}
-    {!question.required && <button type="button" className="skip-field" onClick={() => onChange(SKIPPED)}>{value === SKIPPED ? '✓ Skipped — you can go back and edit' : 'I don’t know / Skip this question'}</button>}
+  return <div className="numeric-group">
+    <label className="field-label" htmlFor={id}>Your answer <span>{question.unit}</span></label>
+    <div className={`numeric-shell ${issue ? 'invalid' : ''}`}>
+      {question.unit?.includes('USD') && <span className="input-prefix">$</span>}
+      <input id={id} type="text" inputMode="decimal" autoComplete="off" spellCheck={false} placeholder={question.placeholder}
+        aria-invalid={Boolean(issue)} aria-describedby={issue ? errorId : undefined}
+        value={value === SKIPPED ? '' : focused ? (value ?? '') : formatted(value ?? '')}
+        onFocus={() => setFocused(true)} onBlur={() => { setTouched(true); setFocused(false) }}
+        onChange={e => { onChange(cleanInput(e.currentTarget.value)); setTouched(true) }} />
+      <span className="input-unit">{unit}</span>
+    </div>
+    {issue && <p id={errorId} className="form-error" role="alert">{issue}</p>}
+    {question.note && <p className="field-aside">{question.note}</p>}
+    {!question.required && <button type="button" className="quiet-link" onClick={() => { onChange(SKIPPED); setTouched(true) }}>{value === SKIPPED ? 'Skipped · change answer' : 'I don’t know · skip'}</button>}
   </div>
 }
