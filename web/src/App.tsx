@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import Blueprint from './components/Blueprint'
 import QuestionField from './components/QuestionField'
@@ -11,26 +11,21 @@ import {
 } from './data/assessment'
 import { requestPatternAnalysis, type ModelResponse, type ModelInputs } from './data/modelApi'
 import { calculateProjection, DEFAULT_RETURN_PERCENT, formatTargetTime, type Scenario } from './data/projection'
+import { convertedEntry, convertAmount, formatMoney, moneyQuestionIds, requestExchangeRate, type Currency, type ExchangeRate } from './data/currency'
 
 type Mode = 'build' | 'explore'
-type ResultView = 'overview' | 'experiment' | 'reference'
+type ResultView = 'journey' | 'reference'
 type Status = 'idle' | 'loading' | 'ready' | 'error'
 type ScenarioKey = keyof Scenario
 
-const FEATURE_LABELS: Record<string, string> = {
-  total_annual_income: 'Annual income', savings_rate: 'Savings rate',
-  age: 'Age', monthly_investment_amount: 'Monthly investment',
-}
-const inputMap: Partial<Record<ModuleId, ResultView>> = { income: 'experiment', savings: 'experiment', investing: 'experiment', horizon: 'experiment' }
-
-const makeScenario = (answers: Answers): Scenario => {
-  const ml = toM1Inputs(answers)
+const makeScenario = (answers: Answers, currency: Currency, usdToCad: number): Scenario => {
+  const ml = toM1Inputs(answers, currency, usdToCad)
   const projection = toProjectionSeed(answers)
   return {
-    annualIncome: ml?.total_annual_income ?? 0,
+    annualIncome: Number(answers.total_annual_income) || 0,
     savingsRatePercent: (ml?.savings_rate ?? 0) * 100,
-    monthlyInvestment: projection.monthly_investment_usd ?? 0,
-    startingBalance: projection.starting_invested_balance_usd ?? 0,
+    monthlyInvestment: projection.monthly_investment ?? 0,
+    startingBalance: projection.starting_invested_balance ?? 0,
     annualReturnPercent: DEFAULT_RETURN_PERCENT,
   }
 }
@@ -57,32 +52,58 @@ function ControlledNumber({ id, label, value, min, max, step, suffix, hint, onCh
   id: string; label: string; value: number | null; min: number; max: number; step: number; suffix: string; hint: string;
   onChange: (n: number | null) => void
 }) {
-  return <label className="control-row" htmlFor={id}>
-    <span className="control-heading">{label}<small>{hint}</small></span>
-    <span className="control-input"><input id={id} type="number" inputMode="decimal" min={min} max={max} step={step}
-      value={value ?? ''} onChange={event => {
-        const valueString = event.currentTarget.value
-        if (valueString === '') return onChange(null)
-        const parsed = Number(valueString)
-        if (Number.isFinite(parsed)) onChange(Math.max(min, Math.min(max, parsed)))
-      }} /><span>{suffix}</span></span>
-  </label>
-}
-
-function NumericSummary({ label, value, note, pending }: { label: string; value: string; note: string; pending?: boolean }) {
-  return <div className="summary-metric"><span className="technical-label">{label}</span>
-    {pending ? <span className="data-skeleton" role="status" aria-label="Calculating result" /> : <strong className="metric-value">{value}</strong>}
-    <span className="metric-note">{note}</span>
+  // Keep a local draft so people can clear the field or type 7.5 without the
+  // calculator repeatedly replacing an unfinished entry.
+  const [draft, setDraft] = useState(value === null ? '' : String(value))
+  useEffect(() => setDraft(value === null ? '' : String(value)), [value])
+  const commit = (raw: string) => {
+    const parsed = Number(raw)
+    if (raw.trim() === '' || !Number.isFinite(parsed)) {
+      setDraft(value === null ? '' : String(value))
+      return
+    }
+    const result = Math.max(min, Math.min(max, parsed))
+    setDraft(String(result)); onChange(result)
+  }
+  const nudge = (direction: -1 | 1) => {
+    const base = value ?? 0
+    const next = Math.round((base + direction * step) * 10000) / 10000
+    commit(String(next))
+  }
+  return <div className="control-row">
+    <label className="control-heading" htmlFor={id}>{label}<small>{hint}</small></label>
+    <div className="control-stepper">
+      <button type="button" aria-label={`Decrease ${label}`} disabled={value !== null && value <= min} onClick={() => nudge(-1)}>−</button>
+      <span className="control-input"><input id={id} type="text" inputMode="decimal" autoComplete="off" aria-label={`${label} in ${suffix}`}
+        value={draft}
+        onChange={event => {
+          const raw = event.currentTarget.value.replace(/,/g, '')
+          if (!/^-?\d*\.?\d*$/.test(raw)) return
+          setDraft(raw)
+          if (raw === '' || raw === '-' || raw.endsWith('.')) return
+          const parsed = Number(raw)
+          if (Number.isFinite(parsed) && parsed >= min && parsed <= max) onChange(parsed)
+        }} onBlur={() => commit(draft)}
+        onKeyDown={event => { if (event.key === 'Enter') event.currentTarget.blur() }} /><span>{suffix}</span></span>
+      <button type="button" aria-label={`Increase ${label}`} disabled={value !== null && value >= max} onClick={() => nudge(1)}>+</button>
+    </div>
   </div>
 }
 
 export default function App() {
   const [mode, setMode] = useState<Mode>('build')
+  const [currency, setCurrency] = useState<Currency>('USD')
+  const [fxRate, setFxRate] = useState<ExchangeRate | null>(null)
+  const [fxError, setFxError] = useState(false)
+  const [transitioning, setTransitioning] = useState(false)
+  const [showOtherFactors, setShowOtherFactors] = useState(false)
+  const [visitedResults, setVisitedResults] = useState(false)
   const resultHeadingRef = useRef<HTMLHeadingElement>(null)
-  const [view, setView] = useState<ResultView>('overview')
+  const transitionTimerRef = useRef<number | null>(null)
+  const [view, setView] = useState<ResultView>('journey')
   const [step, setStep] = useState(0)
   const [answers, setAnswers] = useState<Answers>({})
-  const [selectedId, setSelectedId] = useState<ModuleId>('income')
+  const [selectedId, setSelectedId] = useState<ModuleId>('investing')
   const [showValidation, setShowValidation] = useState(false)
   const [scenario, setScenario] = useState<Scenario | null>(null)
   const [modelStatus, setModelStatus] = useState<Status>('idle')
@@ -90,6 +111,32 @@ export default function App() {
   const [modelError, setModelError] = useState('')
   const reducedMotion = useReducedMotion()
   const smallScreen = useSmallScreen()
+  const usdToCad = fxRate?.usd_to_cad ?? 1
+  useEffect(() => {
+    const controller = new AbortController()
+    requestExchangeRate(controller.signal).then(rate => {
+      if (!controller.signal.aborted) { setFxRate(rate); setFxError(false) }
+    }).catch(() => { if (!controller.signal.aborted) setFxError(true) })
+    return () => controller.abort()
+  }, [])
+  useEffect(() => () => { if (transitionTimerRef.current !== null) window.clearTimeout(transitionTimerRef.current) }, [])
+  const setMoneyCurrency = (next: Currency) => {
+    if (next === currency) return
+    if (!fxRate) return // CAD can only be enabled after an authoritative rate arrives
+    const prior = currency
+    setAnswers(old => {
+      const updated = { ...old }
+      moneyQuestionIds.forEach(id => { if (old[id] !== undefined) updated[id] = convertedEntry(old[id], prior, next, fxRate.usd_to_cad) })
+      return updated
+    })
+    setScenario(old => old ? {
+      ...old,
+      annualIncome: Math.round(convertAmount(old.annualIncome, prior, next, fxRate.usd_to_cad) * 100) / 100,
+      monthlyInvestment: Math.round(convertAmount(old.monthlyInvestment, prior, next, fxRate.usd_to_cad) * 100) / 100,
+      startingBalance: old.startingBalance === null ? null : Math.round(convertAmount(old.startingBalance, prior, next, fxRate.usd_to_cad) * 100) / 100,
+    } : old)
+    setCurrency(next)
+  }
   useEffect(() => {
     if (mode !== 'explore') return
     const timer = window.setTimeout(() => resultHeadingRef.current?.focus(), smallScreen || reducedMotion ? 40 : 950)
@@ -101,22 +148,28 @@ export default function App() {
   const error = showValidation ? validateAnswer(current, currentAnswer) : null
   const selected = MODULES.find(item => item.id === selectedId) ?? MODULES[0]
   const selectedQuestions = QUESTIONS.filter(q => q.moduleId === selectedId)
-  const baselineModel = useMemo(() => toM1Inputs(answers), [answers])
+  const baselineModel = useMemo(() => toM1Inputs(answers, currency, usdToCad), [answers, currency, usdToCad])
   const baselineSeed = useMemo(() => toProjectionSeed(answers), [answers])
-  const scenarioModel = useMemo(() => baselineModel && scenario ? scenarioToModel(baselineModel, scenario) : null, [baselineModel, scenario])
+  const scenarioModel = useMemo(() => baselineModel && scenario ? scenarioToModel(baselineModel, { ...scenario, annualIncome: currency === 'CAD' ? scenario.annualIncome / usdToCad : scenario.annualIncome, monthlyInvestment: currency === 'CAD' ? scenario.monthlyInvestment / usdToCad : scenario.monthlyInvestment }) : null, [baselineModel, scenario, currency, usdToCad])
   const baselineProjection = useMemo(() => calculateProjection({
-    startingBalance: baselineSeed.starting_invested_balance_usd ?? 0,
-    monthlyInvestment: baselineSeed.monthly_investment_usd ?? 0,
+    startingBalance: baselineSeed.starting_invested_balance ?? 0,
+    monthlyInvestment: baselineSeed.monthly_investment ?? 0,
     annualReturnPercent: DEFAULT_RETURN_PERCENT,
   }), [baselineSeed])
   const scenarioProjection = useMemo(() => scenario ? calculateProjection(scenario) : null, [scenario])
-  const rangeNotices = getRangeNotices(answers)
+  const rangeNotices = getRangeNotices(answers, currency, usdToCad)
+  // Only the three investment inputs affect the chart. Model-only changes
+  // must not make the chart display a pointless overlapping "what-if" line.
+  // Currency conversions round cents, so compare monetary amounts with tolerance.
+  const hasInvestmentChange = Boolean(scenario && (
+    Math.abs(scenario.monthlyInvestment - (baselineSeed.monthly_investment ?? 0)) > 0.05 ||
+    Math.abs((scenario.startingBalance ?? 0) - (baselineSeed.starting_invested_balance ?? 0)) > 0.05 ||
+    Math.abs(scenario.annualReturnPercent - DEFAULT_RETURN_PERCENT) > 0.0001
+  ))
   const hasScenarioChange = Boolean(scenario && (
-    scenario.annualIncome !== baselineModel?.total_annual_income ||
-    scenario.savingsRatePercent !== (baselineModel?.savings_rate ?? 0) * 100 ||
-    scenario.monthlyInvestment !== (baselineSeed.monthly_investment_usd ?? 0) ||
-    scenario.startingBalance !== (baselineSeed.starting_invested_balance_usd ?? 0) ||
-    scenario.annualReturnPercent !== DEFAULT_RETURN_PERCENT
+    hasInvestmentChange ||
+    Math.abs(scenario.annualIncome - (Number(answers.total_annual_income) || 0)) > 0.05 ||
+    Math.abs(scenario.savingsRatePercent - (baselineModel?.savings_rate ?? 0) * 100) > 0.0001
   ))
 
   useEffect(() => {
@@ -142,11 +195,16 @@ export default function App() {
     setShowValidation(false)
   }
   const enterExplore = () => {
-    if (!isComplete(answers)) return
-    setScenario(makeScenario(answers))
-    setSelectedId('income')
-    setView('overview')
-    setMode('explore')
+    if (!isComplete(answers) || transitioning) return
+    setScenario(makeScenario(answers, currency, usdToCad))
+    setSelectedId('investing')
+    setView('journey')
+    setVisitedResults(true)
+    if (reducedMotion) { setMode('explore'); return }
+    setTransitioning(true)
+    transitionTimerRef.current = window.setTimeout(() => {
+      setMode('explore'); setTransitioning(false)
+    }, 650)
   }
   const next = () => {
     const issue = validateAnswer(current, currentAnswer)
@@ -156,6 +214,26 @@ export default function App() {
     else setStep(n => n + 1)
   }
   const previous = () => { setShowValidation(false); setStep(n => Math.max(0, n - 1)) }
+  const handleAssessmentKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    if (event.repeat || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return
+    if (current.kind === 'choice' && /^[1-9]$/.test(event.key)) {
+      const target = event.target as HTMLElement
+      if (target.closest('input, textarea, [contenteditable]')) return
+      const choice = current.choices?.[Number(event.key) - 1]
+      if (choice) { event.preventDefault(); updateAnswer(choice.value) }
+      return
+    }
+    if (event.key !== 'Enter') return
+    if (event.nativeEvent.isComposing) return
+    const target = event.target as HTMLElement
+    const button = target.closest('button')
+    // Preserve native keyboard activation on Back, Continue and Skip.
+    if (button && !button.classList.contains('answer-option')) return
+    // On a choice button, first Enter picks that answer. A subsequent Enter continues.
+    if (button?.classList.contains('answer-option') && button.dataset.choiceValue !== currentAnswer) return
+    event.preventDefault()
+    next()
+  }
   const editModule = (module: ModuleId) => {
     setStep(Math.max(0, QUESTIONS.findIndex(q => q.moduleId === module)))
     setShowValidation(false)
@@ -166,121 +244,167 @@ export default function App() {
     setSelectedId(module)
   }
   const exportResults = () => {
-    const data = {
-      schema: 'millionaire-blueprint-m5-v1', exported_at: new Date().toISOString(),
-      disclaimer: 'Synthetic model does not estimate future millionaire probability. Investment math is hypothetical.',
-      answers, baseline_classifier_inputs: baselineModel, scenario_classifier_inputs: scenarioModel,
-      synthetic_model_result: modelResult,
-      projections: { baseline: baselineProjection, scenario: scenarioProjection, assumptions: scenario },
-    }
-    const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }))
-    const anchor = document.createElement('a'); anchor.href = url; anchor.download = 'millionaire-blueprint-results.json'; anchor.click()
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+    // Native browser PDF workflow: print stylesheet isolates the report.
+    // Select "Save as PDF" as the destination in the print dialog.
+    window.print()
   }
 
+  const targetLabel = `${currency === 'CAD' ? 'C$' : 'US$'}1 million`
+  const monthsToMilestone = scenarioProjection?.monthsToTarget ?? null
+  const currentAge = Number(answers.age) || 25
+  const milestoneMessage = monthsToMilestone === null
+    ? `This plan doesn't reach ${targetLabel} invested in the projection.`
+    : monthsToMilestone === 0
+      ? `You've already reached ${targetLabel} invested.`
+      : `Your investments could reach ${targetLabel} around age ${Math.round(currentAge + monthsToMilestone / 12)}.`
+  const baselineMonths = baselineProjection?.monthsToTarget ?? null
+  const milestoneChange = baselineMonths !== null && monthsToMilestone !== null ? baselineMonths - monthsToMilestone : null
+  const resetEverything = () => {
+    if (transitionTimerRef.current !== null) window.clearTimeout(transitionTimerRef.current)
+    setTransitioning(false); setMode('build'); setStep(0); setAnswers({})
+    setScenario(null); setModelResult(null); setModelStatus('idle'); setVisitedResults(false)
+    setSelectedId('investing'); setView('journey'); setShowOtherFactors(false)
+  }
   return <div className={`site ${mode === 'explore' ? 'experience--explore' : 'experience--build'}`}>
     <header className="site-header">
-      <a href="#main" className="identity" aria-label="Millionaire Blueprint, jump to experience"><span className="identity-mark" aria-hidden="true">M<span>∕</span>B</span><span>millionaire blueprint</span></a>
-      <div className="header-progress"><span className="technical-label">{mode === 'build' ? 'ASSESSMENT' : 'EXPLORATION'}</span><strong>{mode === 'build' ? `${String(step + 1).padStart(2, '0')} / ${String(TOTAL_QUESTIONS).padStart(2, '0')}` : 'COMPLETE'}</strong></div>
+      <a href="#main" className="identity" aria-label="million ways, jump to experience"><span className="identity-mark" aria-hidden="true">m<span>∕</span>w</span><span>million ways</span></a>
+      <div className="header-actions">
+        {mode === 'build' && <span className="header-question-count">{step + 1} of {TOTAL_QUESTIONS}</span>}
+        <div className="currency-picker" role="group" aria-label="Financial input currency" title={fxRate ? `Bank of Canada rate: US$1 = C$${fxRate.usd_to_cad.toFixed(4)} (${fxRate.date})` : 'Live exchange rate required for CAD'}>
+          {(['USD', 'CAD'] as const).map(unit => <button key={unit} type="button" aria-pressed={currency === unit} disabled={unit === 'CAD' && !fxRate} onClick={() => setMoneyCurrency(unit)}>{unit}</button>)}
+        </div>
+        {fxError && <span className="fx-status" title="The exchange-rate source could not be reached. USD remains available.">CAD unavailable</span>}
+      </div>
     </header>
 
     <main id="main" className="journey-window">
       <motion.div className="journey-track" initial={false}
         animate={{ x: smallScreen ? '0%' : mode === 'explore' ? '-33.333333%' : '0%' }}
-        transition={{ duration: reducedMotion || smallScreen ? 0 : 0.9, ease: [0.22, 1, 0.36, 1] }}>
-        <section className="journey-pane question-pane" aria-label="Assessment" aria-hidden={mode === 'explore'} inert={mode === 'explore'}>
+        transition={{ duration: reducedMotion || smallScreen ? 0 : 1.25, ease: [0.22, 1, 0.36, 1] }}>
+        <section className="journey-pane question-pane" aria-label="Assessment" aria-hidden={mode === 'explore'} inert={mode === 'explore'} onKeyDown={handleAssessmentKeyDown}>
           <div className="pane-content assessment-content">
-            <div className="section-index"><span>01 / BUILD</span><span>{Math.round(step / TOTAL_QUESTIONS * 100)}% COMPLETE</span></div>
+            <div className="section-index"><span>QUESTION {String(step + 1).padStart(2,'0')} / {TOTAL_QUESTIONS}</span>{visitedResults && isComplete(answers) ? <button type="button" onClick={enterExplore}>Back to my results →</button> : <span>{Math.round(step / TOTAL_QUESTIONS * 100)}%</span>}</div>
             <div className="thin-progress" role="progressbar" aria-label="Assessment progress" aria-valuemin={0} aria-valuemax={TOTAL_QUESTIONS} aria-valuenow={step}><span style={{ width: `${step / TOTAL_QUESTIONS * 100}%` }} /></div>
             <AnimatePresence mode="wait" initial={false}>
-              <motion.div key={current.id} className="question-content" initial={reducedMotion ? false : { opacity: 0, x: 10 }}
-                animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -10 }} transition={{ duration: reducedMotion ? 0 : .18 }}>
+              <motion.div key={current.id} className="question-content" initial={reducedMotion ? false : { opacity: 0, x: 44, filter: 'blur(3px)' }}
+                animate={{ opacity: 1, x: 0, filter: 'blur(0px)' }} exit={{ opacity: 0, x: -44, filter: 'blur(3px)' }} transition={{ duration: reducedMotion ? 0 : .26, ease: [0.22, 1, 0.36, 1] }}>
                 <div className="context-label">{MODULES.find(m => m.id === current.moduleId)?.name}</div>
                 <h1>{current.title}</h1>
                 <p className="question-help">{current.help}</p>
-                <QuestionField key={current.id} question={current} value={currentAnswer} error={error} onChange={updateAnswer}/>
+                <QuestionField key={current.id} question={current} value={currentAnswer} error={error} onChange={updateAnswer} currency={currency}/>
+                {step === 0 && <details className="definition-popover"><summary>What counts as a millionaire?</summary><p>Net worth means everything you own minus everything you owe. A million doesn't have to be sitting in your bank account. This first version explores <strong>$1 million invested</strong>; we're adding a wider net-worth view later.</p></details>}
               </motion.div>
             </AnimatePresence>
-            <div className="assessment-footer"><button type="button" className="quiet-action" onClick={previous} disabled={step === 0}>Back</button>
-              <button type="button" className="primary-action" onClick={next}>{step === TOTAL_QUESTIONS - 1 ? 'Explore your blueprint' : 'Continue'} <span aria-hidden="true">→</span></button></div>
-            <p className="privacy-line">Amounts in USD for the model. Your answers stay in this tab; the four model inputs are sent to your configured inference API after completion.</p>
+            <div className="assessment-footer"><button type="button" className="quiet-action" onClick={previous} disabled={step === 0}>← Back</button>
+              <div className="continue-group"><span className="keyboard-hint">{current.kind === 'choice' ? `1–${current.choices?.length ?? 9} choose · Enter continues` : '↵ Enter continues'}</span><button type="button" className="primary-action" onClick={next}>{step === TOTAL_QUESTIONS - 1 ? 'See my blueprint' : 'Continue'} <span aria-hidden="true">→</span></button></div></div>
+            <p className="privacy-line">No account needed. Your answers stay in this tab; four numbers are shared only for the optional model experiment.</p>
           </div>
         </section>
 
         <section className="journey-pane object-pane" aria-label="Living blueprint visualization">
-          <Blueprint revealedCount={revealedCount} selectedId={mode === 'explore' ? selectedId : null} onSelect={id => { setSelectedId(id); setView('overview') }} interactive={mode === 'explore'} />
-          <div className="object-footline" aria-hidden="true"><span>FINANCIAL SYSTEM / 07 MODULES</span><span>{mode === 'build' ? 'ASSEMBLING' : 'INTERACTIVE'}</span></div>
+          {mode === 'explore' && <button type="button" className="return-assessment" onClick={() => editModule(selectedId)}>← Edit my answers</button>}
+          <Blueprint revealedCount={revealedCount} selectedId={mode === 'explore' ? selectedId : null} onSelect={id => { setSelectedId(id); setView('journey') }} interactive={mode === 'explore'} />
         </section>
 
         <section className="journey-pane results-pane" aria-label="Results and exploration" aria-hidden={mode === 'build'} inert={mode === 'build'}>
           <div className="pane-content results-content">
-            <div className="section-index"><span>02 / EXPLORE</span><button type="button" onClick={() => editModule(selectedId)}>Edit answers</button></div>
-            <div className="tab-list" aria-label="Explore your results">
-              {([['overview','Explore'], ['experiment','What if'], ['reference','Real data']] as const).map(([key,label]) =>
-                <button key={key} type="button" aria-pressed={view === key} className={view === key ? 'tab-active' : ''} onClick={() => setView(key)}>{label}</button>)}
-            </div>
-            {view === 'overview' && <div className="result-tab" >
-              <h2 tabIndex={-1} ref={resultHeadingRef}>Your financial picture, in pieces.</h2>
-              <p className="body-note">Select a component on the blueprint or below to see what it represents.</p>
-              <div className="metric-pair">
-                <NumericSummary label="SYNTHETIC MODEL MATCH" value={modelResult ? `${modelResult.scenario_score.toFixed(1)}%` : '—'}
-                  pending={modelStatus === 'loading' || (modelStatus === 'idle' && !modelResult)}
-                  note="Pattern within generated profiles—not future odds" />
-                <NumericSummary label="PROJECTED PATH · $1M INVESTED" value={formatTargetTime(scenarioProjection?.monthsToTarget ?? null)}
-                  note="Constant-return scenario; not total net worth" />
-              </div>
-              {modelStatus === 'error' && <div className="status-error" role="alert"><strong>Model offline.</strong> {modelError}. The investment projection still works. <span>Start the local FastAPI server to restore this result.</span></div>}
-              {modelResult?.scenario_notices.length ? <p className="model-caution" role="note">Model coverage: {modelResult.scenario_notices.join(' ')}</p> : null}
-              <div className="module-picker" aria-label="Select a blueprint module">
-                {MODULES.map((m, index) => <button key={m.id} type="button" aria-pressed={selectedId === m.id} onClick={() => setSelectedId(m.id)}>{String(index+1).padStart(2,'0')}<span>{m.shortName}</span></button>)}
-              </div>
-              <AnimatePresence mode="wait" initial={false}>
-                <motion.section className="selected-detail" key={selectedId} initial={reducedMotion ? false : { opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: .16 }}>
-                  <span className="technical-label">SELECTED COMPONENT / {String(MODULES.indexOf(selected)+1).padStart(2,'0')}</span>
-                  <h3>{selected.name}</h3><p>{selected.description}</p>
-                  <div className="answer-lines">{selectedQuestions.map(question => <div key={question.id}><span>{question.title}</span><strong>{displayAnswer(question, answers[question.id as QuestionId])}</strong></div>)}</div>
-                  {inputMap[selectedId] && <button type="button" className="inline-action" onClick={() => setView('experiment')}>Experiment with this factor <span aria-hidden="true">→</span></button>}
-                  {!inputMap[selectedId] && <p className="fine-print">This component is descriptive in v1; it doesn't independently change the model or calculator.</p>}
-                </motion.section>
-              </AnimatePresence>
-              <p className="model-caution">The model describes existing millionaire labels in synthetic profiles. Adjusting an input doesn't establish cause and effect.</p>
-            </div>}
-
-            {view === 'experiment' && scenario && <div className="result-tab" >
-              <h2>Try a different set of assumptions.</h2><p className="body-note">Change one number. The model and projection update independently; the dotted path is your original baseline.</p>
-              <div className="scenario-readout">
-                <NumericSummary label="PATH TO $1M INVESTED" value={formatTargetTime(scenarioProjection?.monthsToTarget ?? null)} note={`Starting scenario: ${formatTargetTime(baselineProjection?.monthsToTarget ?? null)}`} />
-                <NumericSummary label="SYNTHETIC PATTERN" value={modelResult ? `${modelResult.scenario_score.toFixed(1)}%` : '—'}
-                  pending={modelStatus === 'loading' && !modelResult}
-                  note={modelStatus === 'loading' ? 'Recalculating…' : modelResult ? `${modelResult.delta_percentage_points >= 0 ? '+' : ''}${modelResult.delta_percentage_points.toFixed(1)} points from baseline` : 'Model not available'} />
-              </div>
-              <div className="scenario-controls">
-                <ControlledNumber id="whatif-monthly" label="Invest each month" value={scenario.monthlyInvestment} min={0} max={100000} step={50} suffix="USD" hint="Changes model + investment path" onChange={n => adjust('monthlyInvestment', n, 'investing')} />
-                <ControlledNumber id="whatif-balance" label="Already invested" value={scenario.startingBalance} min={0} max={20000000} step={1000} suffix="USD" hint="Changes investment path only" onChange={n => adjust('startingBalance', n, 'investing')} />
-                <ControlledNumber id="whatif-return" label="Assumed annual return" value={scenario.annualReturnPercent} min={-5} max={12} step={.5} suffix="%" hint="Hypothetical, constant rate" onChange={n => adjust('annualReturnPercent', n, 'horizon')} />
-                <details className="secondary-controls"><summary>More model inputs</summary>
-                  <ControlledNumber id="whatif-income" label="Annual income" value={scenario.annualIncome} min={0} max={2000000} step={1000} suffix="USD" hint="Synthetic model only" onChange={n => adjust('annualIncome', n, 'income')} />
-                  <ControlledNumber id="whatif-saving" label="Savings rate" value={scenario.savingsRatePercent} min={-20} max={100} step={1} suffix="%" hint="Synthetic model only; doesn't automatically add to investments" onChange={n => adjust('savingsRatePercent', n, 'savings')} />
-                </details>
-              </div>
-              <ProjectionChart baseline={baselineProjection} scenario={scenarioProjection}/>
-              <div className="experiment-actions"><span>{hasScenarioChange ? 'Modified scenario' : 'Showing your original answers'}</span><button type="button" className="quiet-action" onClick={() => setScenario(makeScenario(answers))}>Reset scenario</button></div>
-              <p className="method-footnote">Calculations use end-of-month contributions and an assumed constant return. No inflation, taxes, fees, withdrawals or market volatility. Returns aren't guaranteed; figures are nominal USD.</p>
-            </div>}
-
-            {view === 'reference' && <div  className="result-tab"><ReferencePanel />
-              <details className="secondary-controls method-detail"><summary>How does the synthetic model work?</summary>
-                <p className="body-note">A random forest was trained on generated financial profiles. Its output estimates the share of trees voting for the existing millionaire label in that synthetic distribution—not your chance of future wealth.</p>
-                {modelResult && <div className="importance-table"><span className="technical-label">GLOBAL PERMUTATION IMPORTANCE / SYNTHETIC VALIDATION DATA</span>
-                  {modelResult.model.global_importance.map(item => <div key={item.feature}><span>{FEATURE_LABELS[item.feature] ?? item.feature}</span><strong>{item.brier_increase.toFixed(4)}</strong></div>)}</div>}
-                <p className="fine-print">Feature importance is global, not a personalized recommendation or evidence of causation.</p>
+            {view === 'reference' ? <div className="reference-layer">
+              <button type="button" className="back-to-path" onClick={() => setView('journey')}>← Back to your path</button>
+              <ReferencePanel currency={currency}/>
+            </div> : <div className="journey-results">
+              <div className="section-index"><span>YOUR FINANCIAL JOURNEY</span><button type="button" onClick={() => setView('reference')}>See real-world benchmarks ↗</button></div>
+              <h2 tabIndex={-1} ref={resultHeadingRef} className="journey-headline">{milestoneMessage}</h2>
+              <p className="journey-lede">
+                {monthsToMilestone === null
+                  ? `Try a different monthly amount below to explore another path.`
+                  : monthsToMilestone === 0
+                    ? 'You can still experiment with how your investments might grow from here.'
+                    : `About ${formatTargetTime(monthsToMilestone)} from now, assuming you invest ${formatMoney(scenario?.monthlyInvestment ?? 0, currency)} each month and earn ${scenario?.annualReturnPercent ?? DEFAULT_RETURN_PERCENT}% a year.`}
+              </p>
+              <details className="scope-definition"><summary>What do we mean by a million?</summary>
+                <p>This chart tracks your <strong>invested money</strong>—not $1 million sitting in cash and not your full net worth. Net worth means what you own (including investments, cash and property) minus what you owe. We're adding a full net-worth view later.</p>
               </details>
-              {rangeNotices.length > 0 && <p className="model-caution">Your initial answers lie outside some synthetic training ranges: {rangeNotices.join(' ')}</p>}
+
+              <AnimatePresence mode="wait" initial={false}>
+                <motion.div key={selected.id} className="selected-caption" initial={reducedMotion ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: reducedMotion ? 0 : .18 }} aria-live="polite">
+                  <span className="technical-label">FROM YOUR BLUEPRINT · {selected.name.toUpperCase()}</span>
+                  <p>{selected.description}</p>
+                </motion.div>
+              </AnimatePresence>
+              <section className="journey-chart-section" aria-label="Projected investment path">
+                <div className="section-heading"><h3>Your investment path</h3><span>Next 40 years</span></div>
+                <ProjectionChart baseline={baselineProjection} scenario={hasInvestmentChange ? scenarioProjection : null} currency={currency} overview={!hasInvestmentChange}/>
+                {monthsToMilestone !== null && monthsToMilestone > 480 && <p className="chart-caveat">Your estimated milestone falls beyond the 40-year window shown here.</p>}
+              </section>
+
+              <section className="journey-whatif" aria-label="Explore changes to your investment plan">
+                <div className="section-heading"><h3>What if you invested a little more?</h3></div>
+                <p className="body-note">Change your monthly amount and watch the line move. You can type a number or use − and +.</p>
+                {scenario && <>
+                  <ControlledNumber id="journey-monthly" label="Put into investments each month" value={scenario.monthlyInvestment} min={0} max={100000} step={50} suffix={currency} hint="Your regular monthly contribution" onChange={n => adjust('monthlyInvestment', n, 'investing')}/>
+                  <button type="button" className="single-suggestion" disabled={scenario.monthlyInvestment > 99900} onClick={() => adjust('monthlyInvestment', Math.min(scenario.monthlyInvestment + 100,100000), 'investing')}>Try another {formatMoney(100, currency)} per month <span aria-hidden="true">↗</span></button>
+                  {hasInvestmentChange && <div className="scenario-feedback" role="status" aria-live="polite">
+                    {milestoneChange === null ? 'The updated path uses your new assumptions.' : milestoneChange > 0 ? `That moves the milestone about ${formatTargetTime(milestoneChange)} earlier.` : milestoneChange < 0 ? `That moves the milestone about ${formatTargetTime(-milestoneChange)} later.` : 'The estimated milestone stays the same with this change.'}
+                    <button type="button" className="inline-text-button" onClick={() => setScenario(makeScenario(answers, currency, usdToCad))}>Reset to my answers</button>
+                  </div>}
+                  <details className="more-assumptions"><summary>Adjust your starting balance and growth assumptions</summary>
+                    <ControlledNumber id="journey-start" label="Already invested" value={scenario.startingBalance} min={0} max={20000000} step={1000} suffix={currency} hint="Starting amount in your investments" onChange={n => adjust('startingBalance', n, 'investing')}/>
+                    <ControlledNumber id="journey-growth" label="Annual growth assumption" value={scenario.annualReturnPercent} min={-5} max={12} step={.5} suffix="%" hint="Hypothetical average; real returns vary" onChange={n => adjust('annualReturnPercent', n, 'horizon')}/>
+                  </details>
+                </>}
+              </section>
+
+              <section className="piece-inspection" aria-label="Selected blueprint piece">
+                <span className="technical-label">SELECT A PIECE OF YOUR BLUEPRINT TO EXPLORE</span>
+                <AnimatePresence mode="wait" initial={false}>
+                  <motion.div key={selected.id} initial={reducedMotion ? false : { opacity: 0, y: 13 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} transition={{ duration: reducedMotion ? 0 : .19 }}>
+                    <h3>{selected.name}</h3>
+                    <p className="piece-summary">Your answers for this piece:</p>
+                    <div className="answer-lines">{selectedQuestions.map(question => <div key={question.id}><span>{question.title}</span><strong>{displayAnswer(question, answers[question.id as QuestionId], currency)}</strong></div>)}</div>
+                    {selectedId === 'investing' && <p className="piece-hint">The monthly amount above directly changes your investment path.</p>}
+                    {selectedId === 'savings' && <p className="piece-hint">Saving and investing aren't necessarily the same: this chart changes when you adjust the amount you invest.</p>}
+                  </motion.div>
+                </AnimatePresence>
+              </section>
+
+              <details className="model-lab"><summary>Behind the numbers: our model experiment</summary>
+                <p>We trained a machine-learning model using <strong>synthetic financial profiles</strong>—computer-generated examples created for learning. It classifies whether a generated profile resembles others labelled as <strong>already having US$1 million in net worth</strong>.</p>
+                <p>That is different from predicting whether or when a real person will become a millionaire. The investment chart above uses a separate growth calculation.</p>
+                {modelStatus === 'loading' && <p role="status">Running the model comparison…</p>}
+                {modelStatus === 'error' && <p role="alert">The model experiment is offline: {modelError}. Your investment chart still works.</p>}
+                {modelStatus === 'ready' && modelResult && <p>The model assigns this combination of inputs a <strong>{modelResult.scenario_score.toFixed(1)}% synthetic classification score</strong>. It is <strong>not</strong> your real chance of becoming wealthy.</p>}
+                <button type="button" className="inline-action" aria-expanded={showOtherFactors} onClick={() => setShowOtherFactors(old => !old)}>{showOtherFactors ? 'Hide' : 'Try'} the model-only inputs</button>
+                {showOtherFactors && scenario && <div className="model-only-controls">
+                  <p>These affect the synthetic model result, <strong>not</strong> the investment chart.</p>
+                  <ControlledNumber id="model-income" label="Annual income" value={scenario.annualIncome} min={0} max={2000000} step={1000} suffix={currency} hint="Used by the model experiment" onChange={n => adjust('annualIncome', n, 'income')}/>
+                  <ControlledNumber id="model-savings" label="Percentage saved" value={scenario.savingsRatePercent} min={-20} max={100} step={1} suffix="%" hint="Used by the model experiment" onChange={n => adjust('savingsRatePercent', n, 'savings')}/>
+                  {hasScenarioChange && <button type="button" className="quiet-action" onClick={() => setScenario(makeScenario(answers, currency, usdToCad))}>Reset the experiment</button>}
+                </div>}
+                {rangeNotices.length > 0 && <p className="model-caution">Some answers are outside the generated training range: {rangeNotices.join(' ')}</p>}
+              </details>
+              <button className="real-world-link" type="button" onClick={() => setView('reference')}>See wealth figures from real families <span aria-hidden="true">↗</span></button>
             </div>}
-            <div className="end-actions"><button type="button" className="quiet-action" onClick={exportResults}>Export my results (JSON)</button><button type="button" className="quiet-action" onClick={() => { setMode('build'); setStep(0); setAnswers({}); setScenario(null); setModelResult(null); setModelStatus('idle') }}>Start again</button></div>
+
+            {currency === 'CAD' && fxRate && <p className="currency-note" role="note">CAD amounts are converted to USD only for the optional model experiment. Exchange rate published {fxRate.date}. Your chart's goal is C$1 million.</p>}
+            <div className="end-actions"><button type="button" className="quiet-action" onClick={exportResults}>Save a PDF</button><button type="button" className="quiet-action" onClick={resetEverything}>Start again</button></div>
           </div>
         </section>
       </motion.div>
     </main>
+    <AnimatePresence>
+      {transitioning && <motion.div className="journey-bridge" role="status" aria-live="polite" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: .2 }}><span className="bridge-line" /><p>Finishing your blueprint</p><span className="bridge-progress" /></motion.div>}
+    </AnimatePresence>
+    <section className="print-report" aria-label="Printable financial summary">
+      <h1>million ways</h1><p>YOUR FINANCIAL BLUEPRINT · {new Date().toLocaleDateString()}</p>
+      <h2>A possible path to {targetLabel} invested</h2>
+      <div className="print-time">{formatTargetTime(scenarioProjection?.monthsToTarget ?? null)}</div>
+      <p>Based on monthly investments of {formatMoney(scenario?.monthlyInvestment ?? 0, currency)} and a hypothetical {scenario?.annualReturnPercent ?? DEFAULT_RETURN_PERCENT}% average annual return.</p>
+      <ProjectionChart baseline={baselineProjection} scenario={hasInvestmentChange ? scenarioProjection : null} currency={currency} overview={!hasInvestmentChange}/>
+      <h3>Your answers</h3>
+      {QUESTIONS.map(q => <div className="print-row" key={q.id}><span>{q.title}</span><strong>{displayAnswer(q, answers[q.id as QuestionId], currency)}</strong></div>)}
+      <p className="print-source">This illustration tracks investment balances, not total net worth; it assumes constant contributions and returns and excludes taxes, fees, withdrawals, inflation and volatility. The optional model experiment uses synthetic profiles.</p>
+      {fxRate && currency === 'CAD' && <p className="print-source">FX rate: Bank of Canada USD/CAD {fxRate.usd_to_cad.toFixed(4)}, published {fxRate.date}.</p>}
+      <p className="print-source">Generated in your browser. No user account or persistent storage.</p>
+    </section>
   </div>
 }

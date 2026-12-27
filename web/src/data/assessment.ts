@@ -5,6 +5,7 @@
  * No accounts, persistence, or analytics are implemented.
  */
 import type { ModuleId } from './modules'
+import { toUsd, type Currency } from './currency'
 
 export const SKIPPED = '__skipped__' as const
 export type Answers = Partial<Record<QuestionId, string>>
@@ -34,12 +35,12 @@ export const QUESTIONS = [
   },
   {
     id: 'total_annual_income', moduleId: 'income', title: 'Roughly how much do you earn each year?',
-    help: 'Use your approximate personal gross annual income, before taxes, in USD. Zero is completely valid.',
+    help: 'Your income before taxes. An estimate is fine, including zero.',
     kind: 'number', required: true, min: 0, max: 2000000, step: 100, unit: 'USD / year', placeholder: 'e.g. 65000',
   },
   {
     id: 'employment_status', moduleId: 'income', title: 'What best describes your employment?',
-    help: 'This provides context about your income, but it is not part of our current four-input classifier.',
+    help: 'Choose the closest fit for your situation right now.',
     kind: 'choice', required: true, choices: [
       { value: 'Employed Full-time', label: 'Full-time employed' },
       { value: 'Employed Part-time', label: 'Part-time employed' },
@@ -52,7 +53,7 @@ export const QUESTIONS = [
   },
   {
     id: 'savings_rate', moduleId: 'savings', title: 'What percentage of income do you save?',
-    help: 'An estimate is fine. Negative values mean spending more than you earn. Enter 15 for 15%, not 0.15.',
+    help: 'About how much of your income do you usually put aside? Enter 15 for 15%.',
     kind: 'number', required: true, min: -20, max: 100, step: 0.5, unit: '% of income', placeholder: 'e.g. 15',
   },
   {
@@ -62,7 +63,7 @@ export const QUESTIONS = [
   },
   {
     id: 'monthly_investment_amount', moduleId: 'investing', title: 'How much do you invest each month?',
-    help: 'Use your approximate monthly investment contributions in USD. Enter 0 if you are not investing yet.',
+    help: 'Include money you put into investments each month. Not investing yet? Enter 0.',
     kind: 'number', required: true, min: 0, max: 100000, step: 10, unit: 'USD / month', placeholder: 'e.g. 350',
   },
   {
@@ -72,7 +73,7 @@ export const QUESTIONS = [
   },
   {
     id: 'starting_invested_balance', moduleId: 'investing', title: 'What is your current invested balance?',
-    help: 'Optional. This will later provide a starting point for an illustrative path-to-$1M projection, not for the ML classifier.',
+    help: 'How much do you have invested so far? We’ll use this to show one possible path to $1 million.',
     kind: 'number', required: false, min: 0, max: 20000000, step: 100, unit: 'USD currently invested', placeholder: 'e.g. 5000',
     note: 'It is okay not to know this yet.',
   },
@@ -83,7 +84,7 @@ export const QUESTIONS = [
   },
   {
     id: 'credit_card_payment_behavior', moduleId: 'debt', title: 'How do you usually pay your credit card?',
-    help: 'No credit card? Choose not applicable. That option is not part of the original synthetic model categories.',
+    help: 'Choose what you typically do. No credit card? That’s an option too.',
     kind: 'choice', required: true, choices: [
       { value: 'Always Full', label: 'Pay the full statement balance' },
       { value: 'Sometimes Full', label: 'Sometimes pay in full' },
@@ -99,7 +100,7 @@ export const QUESTIONS = [
   },
   {
     id: 'budgeting_frequency', moduleId: 'habits', title: 'How often do you review your budget?',
-    help: 'No judgment. This describes your current process rather than how disciplined you are.',
+    help: 'There’s no right answer—just choose the closest fit.',
     kind: 'choice', required: true,
     choices: ['Never','Rarely','Monthly','Weekly','Daily'].map(value => ({value,label:value})),
   },
@@ -159,7 +160,7 @@ function num(answers: Answers, id: QuestionId): number | null {
 }
 
 /** The exact four column names and units expected by the M1 random-forest pipeline. */
-export function toM1Inputs(answers: Answers) {
+export function toM1Inputs(answers: Answers, currency: Currency = 'USD', usdToCad = 1) {
   if (!isComplete(answers)) return null
   const age = num(answers, 'age')
   const income = num(answers, 'total_annual_income')
@@ -168,24 +169,24 @@ export function toM1Inputs(answers: Answers) {
   if ([age,income,savings,investing].some(value => value === null)) return null
   return {
     age: age as number,
-    total_annual_income: income as number,
+    total_annual_income: toUsd(income as number, currency, usdToCad),
     savings_rate: (savings as number) / 100,  // user inputs 15; M1 expects 0.15
-    monthly_investment_amount: investing as number,
+    monthly_investment_amount: toUsd(investing as number, currency, usdToCad),
   }
 }
 
 /** M4 investment projection: returns are chosen by the user at runtime. */
 export function toProjectionSeed(answers: Answers) {
   return {
-    starting_invested_balance_usd: num(answers, 'starting_invested_balance'),
-    monthly_investment_usd: num(answers, 'monthly_investment_amount'),
-    annual_income_usd: num(answers, 'total_annual_income'),
+    starting_invested_balance: num(answers, 'starting_invested_balance'),
+    monthly_investment: num(answers, 'monthly_investment_amount'),
+    annual_income: num(answers, 'total_annual_income'),
     reported_savings_rate_percent: num(answers, 'savings_rate'),
   }
 }
 
-export function getRangeNotices(answers: Answers): string[] {
-  const values = toM1Inputs(answers)
+export function getRangeNotices(answers: Answers, currency: Currency = 'USD', usdToCad = 1): string[] {
+  const values = toM1Inputs(answers, currency, usdToCad)
   if (!values) return []
   const warnings: string[] = []
   if (values.age < 22 || values.age > 85) warnings.push('Your age is outside the range of the M1 synthetic sample (22–85).')
@@ -195,12 +196,12 @@ export function getRangeNotices(answers: Answers): string[] {
   return warnings
 }
 
-export function displayAnswer(question: Question, raw: string | undefined): string {
+export function displayAnswer(question: Question, raw: string | undefined, currency: 'USD' | 'CAD' = 'USD'): string {
   if (raw === SKIPPED || raw === undefined || raw === '') return 'Not provided'
   if (question.kind === 'choice') return question.choices?.find(choice => choice.value === raw)?.label ?? raw
   const value = Number(raw)
   const formatted = Number.isFinite(value) ? value.toLocaleString('en-US') : raw
-  if (question.unit?.startsWith('USD')) return `$${formatted}`
+  if (question.unit?.startsWith('USD')) return `${currency === 'CAD' ? 'C$' : 'US$'}${formatted}`
   if (question.unit?.startsWith('%')) return `${formatted}%`
   if (question.unit === 'years') return `${formatted} years`
   if (question.unit === 'months') return `${formatted} months`

@@ -89,3 +89,46 @@ def analyze(request: AnalyzeRequest):
         },
         "disclaimer": "NOT a real person's odds of becoming a millionaire. Scenario changes are associations in synthetic generated data; they are not causal effects or financial advice.",
     }
+
+# Official daily Bank of Canada rate (CAD for 1 USD). No user financial inputs
+# are sent to this external service. Cache for six hours to minimize traffic.
+from datetime import datetime, timezone
+from time import monotonic
+from urllib.request import Request, urlopen
+from urllib.error import URLError
+from threading import Lock
+
+_fx_lock = Lock()
+_fx_cached: dict | None = None
+_fx_expires = 0.0
+
+
+@app.get('/api/fx')
+def latest_exchange_rate():
+    global _fx_cached, _fx_expires
+    with _fx_lock:
+        if _fx_cached and monotonic() < _fx_expires:
+            return _fx_cached
+        url = 'https://www.bankofcanada.ca/valet/observations/FXUSDCAD/json?recent=1'
+        try:
+            req = Request(url, headers={'User-Agent': 'million-ways-educational-project/0.5'})
+            with urlopen(req, timeout=7) as response:
+                data = json.load(response)
+            latest = data['observations'][0]
+            rate = float(latest['FXUSDCAD']['v'])
+            date = latest['d']
+            # The Bank publishes reference rates on business days, not continuously.
+            if not (0.5 < rate < 3):
+                raise ValueError('Out-of-range USD/CAD rate')
+            datetime.strptime(date, '%Y-%m-%d')
+            _fx_cached = {'usd_to_cad': rate, 'date': date,
+                          'source': 'Bank of Canada · FXUSDCAD'}
+            _fx_expires = monotonic() + 6 * 60 * 60
+            return _fx_cached
+        except (URLError, OSError, ValueError, KeyError, IndexError, TypeError) as exc:
+            # Never manufacture an exchange rate. If we had a recent successful
+            # response, permit it as a clearly dated stale reference rate.
+            if _fx_cached:
+                return _fx_cached
+            raise HTTPException(status_code=503,
+                detail='Exchange rate currently unavailable. Try again later; USD works offline.') from exc

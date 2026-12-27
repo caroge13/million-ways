@@ -24,8 +24,8 @@ export default function Blueprint({ revealedCount, selectedId, onSelect, interac
     <div className="blueprint-viewport">
       <div className="blueprint-head">
         <div>
-          <span className="technical-label">FIG. 01 · YOUR FINANCIAL SYSTEM</span>
-          <span className="blueprint-head-sub">A little more complete with every answer.</span>
+          <span className="technical-label">FIG. 01 · YOUR MONEY IN MOTION</span>
+          <span className="blueprint-head-sub">One piece at a time.</span>
         </div>
         <span className="axis-chip" aria-label={`${revealedCount} of seven modules revealed`}>
           <span className="live-dot" /> {String(revealedCount).padStart(2, '0')} / 07
@@ -96,17 +96,13 @@ export default function Blueprint({ revealedCount, selectedId, onSelect, interac
             })}
           </motion.div>
         </div>
-        <div className="stage-caption" aria-hidden="true">STRUCTURE / {revealedCount === 7 ? 'COMPLETE' : 'IN PROGRESS'}</div>
+        {interactive && <p className="stage-select-hint">Select a piece to explore</p>}
       </div>
 
-      <div className="stage-footer">
-        <div className="rotation-actions" aria-label="Rotate blueprint">
-          <button type="button" onClick={() => rotate(-45)} disabled={!interactive || Boolean(reducedMotion)} aria-label="Rotate left">↶</button>
-          <span>{interactive ? 'Drag to rotate · Select a piece' : 'Your pieces are taking shape'}</span>
-          <button type="button" onClick={() => rotate(45)} disabled={!interactive || Boolean(reducedMotion)} aria-label="Rotate right">↷</button>
-        </div>
-        <span className="technical-label">BP / M2 · VISUAL PREVIEW</span>
-      </div>
+      {interactive && <div className="rotation-actions rotation-overlay" aria-label="Rotate blueprint">
+        <button type="button" onClick={() => rotate(-45)} disabled={Boolean(reducedMotion)} aria-label="Rotate blueprint left">↶</button>
+        <button type="button" onClick={() => rotate(45)} disabled={Boolean(reducedMotion)} aria-label="Rotate blueprint right">↷</button>
+      </div>}
     </div>
   )
 }

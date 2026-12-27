@@ -3,9 +3,9 @@
  * We project an INVESTMENT BALANCE, not a person's total net worth.
  * Growth is a user-selected hypothetical constant effective annual rate.
  * Contributions arrive at the end of each month. No inflation, fees, taxes,
- * volatility, or withdrawals are modeled. All values are nominal USD.
+ * volatility, or withdrawals are modeled. All values are nominal in the user-selected currency.
  */
-export const TARGET_USD = 1_000_000
+export const TARGET_AMOUNT = 1_000_000
 export const MAX_YEARS = 80
 export const DEFAULT_RETURN_PERCENT = 5
 
@@ -34,12 +34,12 @@ export function calculateProjection(input: Pick<Scenario, 'startingBalance' | 'm
 
   const monthlyRate = Math.pow(1 + annualReturnPercent / 100, 1 / 12) - 1
   let balance = startingBalance
-  let reachedAt: number | null = balance >= TARGET_USD ? 0 : null
+  let reachedAt: number | null = balance >= TARGET_AMOUNT ? 0 : null
   const series: Point[] = [{ year: 0, balance }]
   let valueAt40Years = startingBalance
   for (let month = 1; month <= MAX_YEARS * 12; month++) {
     balance = balance * (1 + monthlyRate) + monthlyInvestment
-    if (reachedAt === null && balance >= TARGET_USD) reachedAt = month
+    if (reachedAt === null && balance >= TARGET_AMOUNT) reachedAt = month
     if (month % 12 === 0) series.push({ year: month / 12, balance })
     if (month === 40 * 12) valueAt40Years = balance
   }

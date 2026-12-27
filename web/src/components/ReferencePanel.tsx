@@ -1,15 +1,17 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { REFERENCES, type ReferenceCountry } from '../data/benchmarks'
+import type { Currency } from '../data/currency'
 
 const format = (n: number, currency: 'USD' | 'CAD') =>
   new Intl.NumberFormat('en-US', { style: 'currency', currency, maximumFractionDigits: 0 }).format(n)
 
-export default function ReferencePanel() {
-  const [country, setCountry] = useState<ReferenceCountry>('us')
+export default function ReferencePanel({ currency = 'USD' }: { currency?: Currency }) {
+  const [country, setCountry] = useState<ReferenceCountry>(currency === 'CAD' ? 'ca' : 'us')
+  useEffect(() => setCountry(currency === 'CAD' ? 'ca' : 'us'), [currency])
   const source = REFERENCES[country]
   return <section className="reference-content" aria-label="Real world household wealth surveys">
-    <h2>What does wealth look like outside the model?</h2>
-    <p className="body-note">Actual household surveys offer context that our synthetic training data cannot. Choose a country to read its figures.</p>
+    <h2>What do real financial surveys show?</h2>
+    <p className="body-note">Explore wealth figures from real families in the U.S. and Canada. These surveys count assets and debts, not just investments.</p>
     <div className="reference-switch" role="group" aria-label="Reference country">
       <button type="button" onClick={() => setCountry('us')} aria-pressed={country === 'us'}>United States</button>
       <button type="button" onClick={() => setCountry('ca')} aria-pressed={country === 'ca'}>Canada</button>
