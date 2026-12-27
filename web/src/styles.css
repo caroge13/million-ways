@@ -38,7 +38,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, summary:focus-visibl
 button, a { -webkit-tap-highlight-color: transparent; }
 strong, .metric-value, .hero-number { font-variant-numeric: tabular-nums; }
 .site { min-height: 100dvh; background: var(--bg); overflow-x: clip; }
-.technical-label, .section-index, .header-progress, .choice-index, .identity-mark, .pane-label, .object-footline, .field-label, .metric-note, .fine-print, .input-unit {
+.technical-label, .section-index, .header-progress, .choice-index, .identity-mark, .pane-label, .field-label, .metric-note, .fine-print, .input-unit {
   font-family: var(--font-mono);
 }
 .technical-label { color: var(--muted); font-size: 10px; letter-spacing: .08em; line-height: 1.5; }
@@ -96,49 +96,12 @@ strong, .metric-value, .hero-number { font-variant-numeric: tabular-nums; }
 .primary-action:active { transform: translateY(1px); }
 .privacy-line { color: var(--muted); font: 10px/1.6 var(--font-mono); max-width: 67ch; margin: 18px 0 0; }
 
-/* The temporary M2 geometry is restyled to be schematic. A true interlocking
-   shape is a separate M6 geometry task, not a CSS claim. */
+/* The live Three.js stage has no legacy M2 orbital/card framing. */
 .blueprint-viewport { position: relative; display: flex; flex-direction: column; height: calc(100% - 44px); min-height: 440px; isolation: isolate; }
 .blueprint-head { display: flex; justify-content: space-between; gap: 15px; align-items: start; padding: 33px clamp(20px,2.6vw,48px) 0; }
 .blueprint-head .technical-label { display:block; color: var(--white); }
 .blueprint-head-sub { display: block; font-size: 12px; color: var(--muted); margin-top: 7px; }
-.axis-chip { font: 12px/1.2 var(--font-mono); color: var(--secondary); white-space: nowrap; }
-.live-dot { display: inline-block; background: var(--signal); width: 5px; height: 5px; border-radius: 50%; vertical-align: 2px; margin-right: 6px; }
-.stage { position: relative; min-height: 370px; flex: 1; display: grid; place-items: center; overflow: hidden; perspective: 1100px; }
-.stage-grid { position: absolute; inset: 0; opacity: .75;
-  background-image:
-    linear-gradient(90deg in oklch, transparent calc(100% - 1px), var(--grid) 0),
-    linear-gradient(0deg in oklch, transparent calc(100% - 1px), var(--grid) 0);
-  background-size: 44px 44px; mask-image: radial-gradient(ellipse at center,black 12%,transparent 75%);
-}
-.orbital { position:absolute; top: 50%; left:50%; width: 420px; height: 260px; border:1px solid rgb(255 255 255 / .14); border-radius: 50%; transform: translate(-50%,-50%) rotate(-18deg); pointer-events:none; }
-.orbital-b { transform: translate(-50%,-50%) rotate(50deg); opacity: .38; }
-.orbital-c { transform: translate(-50%,-50%) rotate(95deg); opacity: .24; }
-.field-halo { width: 370px; height: 370px; border: 1px dotted rgb(255 255 255 / .14); border-radius:50%; position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); opacity:.45; pointer-events:none; }
-.axis-vertical { position:absolute; width:1px; height:85%; left:50%; top:7.5%; background:linear-gradient(180deg in oklch,transparent,var(--line-soft),transparent); pointer-events:none; }
-.sculpture-scale { position: relative; z-index: 1; transform: scale(.9); }
-.sculpture { width: 390px; height: 390px; transform-style: preserve-3d; touch-action: pan-y; }
-.piece-location { position: absolute; width:86px; height:108px; left:50%; top:50%; margin-left:-43px; margin-top:-54px; transform-style:preserve-3d; }
-.puzzle-piece, .ghost-piece { width:100%; height:100%; border-radius:2px; background:transparent; border:1px solid rgb(255 255 255 / .29); color: var(--white); padding:0; display:block; position:relative; transform-style:preserve-3d; transition:border-color .1s,background-color .1s; }
-.puzzle-piece::before, .ghost-piece::before { content:''; position:absolute; inset:4px; border:1px solid rgb(255 255 255 / .09); pointer-events:none; }
-.puzzle-piece::after { content:''; height:8px; width:8px; border-top:1px solid var(--secondary); border-left:1px solid var(--secondary); position:absolute; left:-1px; top:-1px; }
-.puzzle-piece:hover, .puzzle-piece.is-selected { border-color:var(--signal); background:rgb(255 255 255 / .055); }
-.puzzle-piece:disabled { cursor:default; }
-.piece-face { position:absolute; inset:8px; display:flex; flex-direction:column; justify-content:space-between; }
-.face-back { display:none; }
-.piece-number, .piece-name { font: 10px/1.3 var(--font-mono); letter-spacing: .02em; text-align:left; }
-.piece-number { color:var(--muted); }
-.piece-name { color:var(--white); }
-.piece-symbol, .piece-meter, .tile-marker { display:none; }
-.ghost-piece { border-style:dashed; opacity:.24; display:grid; place-content:center; color:var(--muted); }
-.ghost-piece span { font:16px var(--font-mono); }
-.stage-caption { position:absolute; bottom: 15px; left: 30px; font:10px var(--font-mono); letter-spacing:.05em; color:var(--muted); }
-.stage-footer { border-top:1px solid var(--line-soft); padding: 19px clamp(20px,2.6vw,48px); display:flex; align-items:center; justify-content:space-between; gap:12px; }
-.rotation-actions { display:flex; align-items:center; gap:15px; }
-.rotation-actions button { width:28px; height:28px; border:1px solid var(--line); background:none; color:var(--white); border-radius:2px; font-size:18px; transition: border-color .1s; }
-.rotation-actions button:not(:disabled):hover { border-color:var(--signal); }
-.rotation-actions span { color:var(--muted); font:10px/1.35 var(--font-mono); }
-.object-footline { height:44px; border-top:1px solid var(--line-soft); padding:0 clamp(20px,2.6vw,48px); font-size:10px; letter-spacing:.05em; display:flex; justify-content:space-between; align-items:center; gap:12px; color:var(--muted); }
+.stage { position: relative; min-height: 370px; flex: 1; display: grid; place-items: center; overflow: hidden; }
 
 /* Results: one scrollable editorial pane, not a grid of separate cards. */
 .results-content { padding-inline: clamp(24px, 4.1vw, 75px); padding-top: clamp(29px,3.1vw,55px); }
@@ -221,8 +184,6 @@ strong, .metric-value, .hero-number { font-variant-numeric: tabular-nums; }
   .pane-content { padding-inline:clamp(24px,3vw,46px); }
   .results-content { padding-inline:clamp(22px,2.6vw,40px); }
   .sculpture-scale { transform:scale(.7); }
-  .stage-grid { background-size:38px 38px; }
-  .orbital { width:340px; height:250px; }
   .metric-value { font-size:23px; }
   .module-picker button { min-width:60px; padding-inline:6px; }
   .module-picker button span { font-size:12px; }
@@ -247,10 +208,6 @@ strong, .metric-value, .hero-number { font-variant-numeric: tabular-nums; }
   .blueprint-head { padding:20px 25px 0; }
   .stage { min-height:275px; }
   .sculpture-scale { transform:scale(.64); }
-  .orbital { width:360px; height:220px; }
-  .field-halo { width:270px; height:270px; }
-  .stage-footer { padding:12px 26px; }
-  .object-footline { display:none; }
 }
 @media (max-width: 550px) {
   .site-header { padding-inline:16px; }
@@ -258,10 +215,7 @@ strong, .metric-value, .hero-number { font-variant-numeric: tabular-nums; }
   .blueprint-viewport { height:340px; }
   .blueprint-head-sub { font-size:11px; }
   .sculpture-scale { transform:scale(.5); }
-  .orbital { width:270px; height:170px; }
   .stage { min-height:190px; }
-  .stage-footer .technical-label { display:none; }
-  .stage-footer { justify-content:center; }
   .rotation-actions span { font-size:9px; }
   .stage-caption { display:none; }
   .pane-content { padding-inline:21px; }
@@ -312,14 +266,6 @@ strong, .metric-value, .hero-number { font-variant-numeric: tabular-nums; }
 .currency-note strong { color:var(--white); font-weight:600; }
 .return-assessment { position:absolute; z-index:6; left:clamp(20px,2.6vw,48px); top:80px; background:transparent; border:0; padding:10px 4px; color:var(--white); font:12px/1.25 var(--font-body); text-align:left; border-bottom:1px solid var(--line); transition:color .1s,border-color .1s; }
 .return-assessment:hover { color:var(--signal); border-color:var(--signal); }
-/* The sculpture is the subject. Technical guides are background, not a cage. */
-.stage-grid { opacity:.23; }
-.orbital { opacity:.19; }
-.orbital-b { opacity:.10; }
-.orbital-c { opacity:.07; }
-.field-halo { opacity:.15; }
-.axis-vertical { opacity:.15; }
-.object-footline { border:0; }
 .results-content > .section-index { margin-bottom:11px; }
 .tab-list { gap:clamp(11px,1.5vw,24px); }
 .tab-list button { font-size:12px; }
@@ -355,19 +301,14 @@ strong, .metric-value, .hero-number { font-variant-numeric: tabular-nums; }
   .return-assessment { left:18px; top:53px; }
 }
 
-/* M5.2: one coherent space, one cyan signal, no score dashboards.
-   Rotation & piece selection remain placeholder CSS geometry until M6. */
+/* M5.2: single-signal selection feedback; no object framing. */
 .answer-option { grid-template-columns: 32px minmax(0, 1fr); padding-left:0; }
 .answer-option-label { transition: opacity .12s ease, color .12s ease; opacity:.76; }
 .answer-option:hover .answer-option-label, .answer-option.is-active .answer-option-label { opacity:1; }
 .choice-indicator { justify-self:start; background:transparent; }
 .answer-option:hover .choice-indicator { border-color:var(--signal); }
 .answer-option.is-active { background:rgb(255 255 255 / 0.025); }
-.stage-footer, .object-footline { display:none !important; }
 .blueprint-viewport { height:100%; }
-.rotation-overlay { position:absolute; bottom:22px; right:clamp(16px,2.8vw,45px); z-index:6; }
-.rotation-overlay button { border-color:var(--line-soft); color:var(--secondary); }
-.rotation-overlay button:hover:not(:disabled) { color:var(--white); }
 .main-outcome { margin:18px 0 17px; padding-bottom:17px; border-bottom:1px solid var(--line-soft); }
 .main-outcome .summary-metric { padding:0; gap:4px; }
 .main-outcome .metric-value { font-size:clamp(34px,3.9vw,62px); line-height:1.13; font-weight:450; letter-spacing:-.055em; }
@@ -417,7 +358,6 @@ strong, .metric-value, .hero-number { font-variant-numeric: tabular-nums; }
 @media(max-width:900px) {
   .blueprint-viewport { height:415px; }
   .control-row { grid-template-columns:minmax(0,1fr) minmax(155px, 225px); }
-  .rotation-overlay { right:24px; bottom:8px; }
 }
 @media(max-width:550px) {
   .blueprint-viewport { height:340px; }
@@ -536,3 +476,170 @@ strong, .metric-value, .hero-number { font-variant-numeric: tabular-nums; }
 .selected-caption .technical-label { color:var(--signal); }
 .selected-caption p { color:var(--secondary); font-size:12px; line-height:1.55; margin:4px 0 0; max-width:55ch; }
 .journey-chart-section { margin-top:13px; }
+
+/* M6.1: One continuously warped seven-part 3D geometry. The canvas IS the subject.
+   No dashboard-card framing, no gradient nebula, one signal colour. */
+.answer-option {
+  grid-template-columns: 26px minmax(0, 1fr) !important;
+  column-gap: 13px;
+}
+.answer-option .choice-indicator {
+  justify-self: start;
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  border: 1px solid var(--muted);
+  background: transparent;
+  transition: border-color .12s, background-color .12s;
+}
+.answer-option .choice-indicator::after {
+  content: '';
+  width: 7px;
+  height: 7px;
+  background: transparent;
+  border-radius: 50%;
+  transition: background-color .12s;
+}
+.answer-option:hover .choice-indicator { border-color: var(--white); }
+.answer-option.is-active .choice-indicator { border-color: var(--signal); background: transparent; }
+.answer-option.is-active .choice-indicator::after { background: var(--signal); }
+.answer-option-label { opacity: .66; }
+.answer-option:hover .answer-option-label,
+.answer-option.is-active .answer-option-label { opacity: 1; }
+.numeric-shell { margin-top: 0; }
+.numeric-shell .input-unit { color: var(--secondary); }
+.visually-hidden {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  padding: 0 !important;
+  margin: -1px !important;
+  overflow: hidden !important;
+  clip-path: inset(50%) !important;
+  white-space: nowrap !important;
+  border: 0 !important;
+}
+.blueprint-viewport--m6 { min-height: 0; width: 100%; height: 100%; }
+.blueprint-head--m6 { position: relative; z-index: 3; }
+.blueprint-count { font: 11px/1.35 var(--font-mono); color: var(--secondary); font-variant-numeric: tabular-nums; }
+.stage--m6 {
+  position: relative;
+  display: block;
+  width: 100%;
+  flex: 1 1 auto;
+  min-height: 340px;
+  overflow: hidden;
+  background: transparent;
+  perspective: none;
+  outline: none;
+  touch-action: pan-y;
+}
+.stage--m6:focus-visible { outline: 1px solid var(--signal); outline-offset: -7px; }
+.blueprint-canvas { width: 100% !important; height: 100% !important; position: relative; z-index: 1; }
+.blueprint-rotation-control {
+  display: flex;
+  justify-content: flex-end;
+  gap: 9px;
+  padding: 0 clamp(20px,2.6vw,48px) 14px;
+}
+.blueprint-rotation-control button {
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--secondary);
+  min-width: 38px; min-height: 38px;
+  font: 19px var(--font-body);
+  border-radius: 2px;
+  transition: border-color .1s, color .1s;
+}
+.blueprint-rotation-control button:hover,
+.blueprint-rotation-control button:focus-visible { color: var(--white); border-color: var(--signal); }
+.blueprint-selection-label {
+  position: absolute;
+  z-index: 2;
+  bottom: 12px;
+  left: clamp(20px,2.6vw,48px);
+  color: var(--secondary);
+  font: 12px/1.5 var(--font-body);
+  pointer-events: none;
+}
+.blueprint-sealing {
+  position: absolute;
+  z-index: 3;
+  left: 50%; bottom: 6%;
+  transform: translateX(-50%);
+  display: grid;
+  gap: 10px;
+  width: max-content;
+  max-width: calc(100% - 40px);
+  text-align: center;
+  font-size: 13px;
+  color: var(--white);
+  pointer-events: none;
+}
+.blueprint-sealing-track {
+  display: block;
+  height: 1px;
+  width: 100%;
+  background: linear-gradient(90deg in oklch, transparent, var(--signal), transparent);
+  transform-origin: 50%;
+  animation: blueprint-seat 1.8s cubic-bezier(.22,1,.36,1) both;
+}
+@keyframes blueprint-seat {
+  0% { opacity: .2; transform: scaleX(.06); }
+  60% { opacity: .8; transform: scaleX(.68); }
+  100% { opacity: 0; transform: scaleX(1); }
+}
+.blueprint-webgl-fallback {
+  width: min(300px, 80%);
+  position: absolute; top: 50%; left: 50%;
+  transform: translate(-50%, -50%);
+  color: var(--secondary); text-align: center;
+  font-size: 13px; line-height: 1.6;
+}
+@media (max-width: 900px) {
+  .experience--build .blueprint-viewport--m6 { min-height: 0; height: 295px; }
+  .experience--build .stage--m6 { min-height: 185px; }
+  .experience--explore .blueprint-viewport--m6 { height: 410px; min-height: 0; }
+  .experience--explore .stage--m6 { min-height: 245px; }
+}
+@media (max-width: 550px) {
+  .experience--build .blueprint-viewport--m6 { height: 275px; }
+  .experience--build .stage--m6 { min-height: 165px; }
+  .experience--explore .blueprint-viewport--m6 { height: 330px; }
+  .experience--explore .stage--m6 { min-height: 210px; }
+  .blueprint-rotation-control { padding-bottom: 7px; }
+  .blueprint-head--m6 { padding-top: 13px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .blueprint-sealing-track { animation: none; }
+}
+.blueprint-fallback-pieces { display:flex; flex-wrap:wrap; gap:8px; justify-content:center; margin-top:15px; }
+.blueprint-fallback-pieces button { padding:6px 8px; border:1px solid var(--line); background:transparent; color:var(--white); font-size:11px; }
+.blueprint-fallback-pieces button:hover { border-color:var(--signal); }
+
+/* M6.1 · projection movement that serves a calculation, not decoration. */
+.projection-figure--living svg {
+  width: 100%;
+  overflow: visible;
+  cursor: crosshair;
+  outline: none;
+}
+.projection-figure--living svg:focus-visible {
+  outline: 1px solid var(--signal);
+  outline-offset: 3px;
+}
+.chart-inspection-readout {
+  min-height: 24px;
+  margin-top: 3px;
+  color: var(--secondary);
+  font: 11px/1.65 var(--font-body);
+  font-variant-numeric: tabular-nums;
+}
+.chart-inspection-readout strong { color: var(--white); font-weight: 500; }
+@media print {
+  .chart-inspection-readout { display:none; }
+  .projection-figure--living svg { cursor:default; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .projection-figure--living svg * { animation:none !important; transition:none !important; }
+}

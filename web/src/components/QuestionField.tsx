@@ -23,19 +23,19 @@ export default function QuestionField({ question, value, error, onChange, curren
   const id = useId()
   const issue = error || (touched ? validateAnswer(question, value) : null)
   const errorId = `${id}-error`
-  const unit = question.unit?.includes('USD') ? currency : question.unit?.includes('%') ? '%' : question.unit ?? ''
+  const unit = question.unit?.includes('USD') ? (question.unit.includes('/ year') ? '/ year' : question.unit.includes('/ month') ? '/ month' : '') : question.unit?.includes('%') ? '%' : question.unit ?? ''
   if (question.kind === 'choice') {
     return <div className="answer-group" role="group" aria-label={question.title}>
-      {question.choices?.map((choice, index) => <button key={choice.value} type="button" data-choice-value={choice.value} aria-pressed={value === choice.value}
-        className={`answer-option ${value === choice.value ? 'is-active' : ''}`} aria-keyshortcuts={String(index+1)}
+      {question.choices?.map((choice) => <button key={choice.value} type="button" data-choice-value={choice.value} aria-pressed={value === choice.value}
+        className={`answer-option ${value === choice.value ? 'is-active' : ''}`}
         onClick={() => { onChange(choice.value); setTouched(true) }}>
-        <span className="choice-indicator" aria-hidden="true">{index + 1}</span><span className="answer-option-label">{choice.label}</span>
+        <span className="choice-indicator" aria-hidden="true" /><span className="answer-option-label">{choice.label}</span>
       </button>)}
       {issue && <p id={errorId} className="form-error" role="alert">{issue}</p>}
     </div>
   }
   return <div className="numeric-group">
-    <label className="field-label" htmlFor={id}>Your answer <span>{question.unit?.replaceAll('USD', currency)}</span></label>
+    <label className="visually-hidden" htmlFor={id}>{question.title}</label>
     <div className={`numeric-shell ${issue ? 'invalid' : ''}`}>
       {question.unit?.includes('USD') && <span className="input-prefix">{currency === 'CAD' ? 'C$' : 'US$'}</span>}
       <input id={id} type="text" enterKeyHint="next" inputMode="decimal" autoComplete="off" spellCheck={false} placeholder={question.placeholder}

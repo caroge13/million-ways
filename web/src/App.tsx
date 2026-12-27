@@ -200,11 +200,12 @@ export default function App() {
     setSelectedId('investing')
     setView('journey')
     setVisitedResults(true)
-    if (reducedMotion) { setMode('explore'); return }
+    // Returning after editing answers should pan back without replaying the reveal.
+    if (reducedMotion || visitedResults) { setMode('explore'); return }
     setTransitioning(true)
     transitionTimerRef.current = window.setTimeout(() => {
       setMode('explore'); setTransitioning(false)
-    }, 650)
+    }, 1800)
   }
   const next = () => {
     const issue = validateAnswer(current, currentAnswer)
@@ -216,13 +217,6 @@ export default function App() {
   const previous = () => { setShowValidation(false); setStep(n => Math.max(0, n - 1)) }
   const handleAssessmentKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (event.repeat || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return
-    if (current.kind === 'choice' && /^[1-9]$/.test(event.key)) {
-      const target = event.target as HTMLElement
-      if (target.closest('input, textarea, [contenteditable]')) return
-      const choice = current.choices?.[Number(event.key) - 1]
-      if (choice) { event.preventDefault(); updateAnswer(choice.value) }
-      return
-    }
     if (event.key !== 'Enter') return
     if (event.nativeEvent.isComposing) return
     const target = event.target as HTMLElement
@@ -296,14 +290,14 @@ export default function App() {
               </motion.div>
             </AnimatePresence>
             <div className="assessment-footer"><button type="button" className="quiet-action" onClick={previous} disabled={step === 0}>← Back</button>
-              <div className="continue-group"><span className="keyboard-hint">{current.kind === 'choice' ? `1–${current.choices?.length ?? 9} choose · Enter continues` : '↵ Enter continues'}</span><button type="button" className="primary-action" onClick={next}>{step === TOTAL_QUESTIONS - 1 ? 'See my blueprint' : 'Continue'} <span aria-hidden="true">→</span></button></div></div>
+              <div className="continue-group"><span className="keyboard-hint">{current.kind === 'choice' ? 'Select an option · Enter to continue' : '↵ Enter to continue'}</span><button type="button" className="primary-action" onClick={next}>{step === TOTAL_QUESTIONS - 1 ? 'See my blueprint' : 'Continue'} <span aria-hidden="true">→</span></button></div></div>
             <p className="privacy-line">No account needed. Your answers stay in this tab; four numbers are shared only for the optional model experiment.</p>
           </div>
         </section>
 
         <section className="journey-pane object-pane" aria-label="Living blueprint visualization">
           {mode === 'explore' && <button type="button" className="return-assessment" onClick={() => editModule(selectedId)}>← Edit my answers</button>}
-          <Blueprint revealedCount={revealedCount} selectedId={mode === 'explore' ? selectedId : null} onSelect={id => { setSelectedId(id); setView('journey') }} interactive={mode === 'explore'} />
+          <Blueprint revealedCount={revealedCount} selectedId={mode === 'explore' ? selectedId : null} onSelect={id => { setSelectedId(id); setView('journey') }} interactive={mode === 'explore'} finishing={transitioning} />
         </section>
 
         <section className="journey-pane results-pane" aria-label="Results and exploration" aria-hidden={mode === 'build'} inert={mode === 'build'}>
@@ -355,11 +349,12 @@ export default function App() {
               </section>
 
               <section className="piece-inspection" aria-label="Selected blueprint piece">
-                <span className="technical-label">SELECT A PIECE OF YOUR BLUEPRINT TO EXPLORE</span>
+                <span className="technical-label">THE PIECE YOU SELECTED</span>
                 <AnimatePresence mode="wait" initial={false}>
                   <motion.div key={selected.id} initial={reducedMotion ? false : { opacity: 0, y: 13 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} transition={{ duration: reducedMotion ? 0 : .19 }}>
                     <h3>{selected.name}</h3>
-                    <p className="piece-summary">Your answers for this piece:</p>
+                    <p className="piece-summary">{selected.description}</p>
+                    <p className="piece-hint">What you told us</p>
                     <div className="answer-lines">{selectedQuestions.map(question => <div key={question.id}><span>{question.title}</span><strong>{displayAnswer(question, answers[question.id as QuestionId], currency)}</strong></div>)}</div>
                     {selectedId === 'investing' && <p className="piece-hint">The monthly amount above directly changes your investment path.</p>}
                     {selectedId === 'savings' && <p className="piece-hint">Saving and investing aren't necessarily the same: this chart changes when you adjust the amount you invest.</p>}
@@ -367,12 +362,11 @@ export default function App() {
                 </AnimatePresence>
               </section>
 
-              <details className="model-lab"><summary>Behind the numbers: our model experiment</summary>
-                <p>We trained a machine-learning model using <strong>synthetic financial profiles</strong>—computer-generated examples created for learning. It classifies whether a generated profile resembles others labelled as <strong>already having US$1 million in net worth</strong>.</p>
-                <p>That is different from predicting whether or when a real person will become a millionaire. The investment chart above uses a separate growth calculation.</p>
+              <details className="model-lab"><summary>See our experimental data analysis</summary>
+                <p>We trained a model on <strong>computer-generated financial profiles</strong> to explore patterns linked to already having US$1 million in net worth. This is a learning experiment—not an estimate of whether you will become a millionaire. Your investment chart uses a separate calculation.</p>
                 {modelStatus === 'loading' && <p role="status">Running the model comparison…</p>}
                 {modelStatus === 'error' && <p role="alert">The model experiment is offline: {modelError}. Your investment chart still works.</p>}
-                {modelStatus === 'ready' && modelResult && <p>The model assigns this combination of inputs a <strong>{modelResult.scenario_score.toFixed(1)}% synthetic classification score</strong>. It is <strong>not</strong> your real chance of becoming wealthy.</p>}
+                {modelStatus === 'ready' && modelResult && <p>The model assigns this combination of inputs a <strong>{modelResult.scenario_score.toFixed(1)}% match to its existing-millionaire label</strong> within the generated data. It does not estimate your future chances.</p>}
                 <button type="button" className="inline-action" aria-expanded={showOtherFactors} onClick={() => setShowOtherFactors(old => !old)}>{showOtherFactors ? 'Hide' : 'Try'} the model-only inputs</button>
                 {showOtherFactors && scenario && <div className="model-only-controls">
                   <p>These affect the synthetic model result, <strong>not</strong> the investment chart.</p>
@@ -380,7 +374,7 @@ export default function App() {
                   <ControlledNumber id="model-savings" label="Percentage saved" value={scenario.savingsRatePercent} min={-20} max={100} step={1} suffix="%" hint="Used by the model experiment" onChange={n => adjust('savingsRatePercent', n, 'savings')}/>
                   {hasScenarioChange && <button type="button" className="quiet-action" onClick={() => setScenario(makeScenario(answers, currency, usdToCad))}>Reset the experiment</button>}
                 </div>}
-                {rangeNotices.length > 0 && <p className="model-caution">Some answers are outside the generated training range: {rangeNotices.join(' ')}</p>}
+                {rangeNotices.length > 0 && <p className="model-caution">Some answers fall outside the range used to train this model: {rangeNotices.join(' ')}</p>}
               </details>
               <button className="real-world-link" type="button" onClick={() => setView('reference')}>See wealth figures from real families <span aria-hidden="true">↗</span></button>
             </div>}
@@ -391,9 +385,6 @@ export default function App() {
         </section>
       </motion.div>
     </main>
-    <AnimatePresence>
-      {transitioning && <motion.div className="journey-bridge" role="status" aria-live="polite" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: .2 }}><span className="bridge-line" /><p>Finishing your blueprint</p><span className="bridge-progress" /></motion.div>}
-    </AnimatePresence>
     <section className="print-report" aria-label="Printable financial summary">
       <h1>million ways</h1><p>YOUR FINANCIAL BLUEPRINT · {new Date().toLocaleDateString()}</p>
       <h2>A possible path to {targetLabel} invested</h2>

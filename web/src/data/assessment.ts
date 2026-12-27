@@ -122,7 +122,7 @@ export function getQuestion(id: QuestionId): Question {
 
 export function validateAnswer(question: Question, raw: string | undefined): string | null {
   if (raw === SKIPPED) return question.required ? 'This question is required.' : null
-  if (raw === undefined || raw.trim() === '') return 'Choose an answer to continue.'
+  if (raw === undefined || raw.trim() === '') return question.kind === 'number' ? 'Enter an answer to continue.' : 'Choose an answer to continue.'
   if (question.kind === 'choice') {
     return question.choices?.some(choice => choice.value === raw) ? null : 'Choose a valid option.'
   }
