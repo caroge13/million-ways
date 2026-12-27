@@ -64,11 +64,12 @@ function LivingLine({ points, color, width, dashed = false }: {
  * Actual investment projections, not ML forecasts. The baseline and what-if
  * series deliberately share a single scale and are accessible without hover.
  */
-export default function ProjectionChart({ baseline, scenario, currency, overview = false }: {
+export default function ProjectionChart({ baseline, scenario, currency, overview = false, subject = 'investments' }: {
   baseline: ProjectionResult | null
   scenario: ProjectionResult | null
   currency: Currency
   overview?: boolean
+  subject?: 'investments' | 'networth'
 }) {
   const reduceMotion = Boolean(useReducedMotion())
   const [inspectYear, setInspectYear] = useState<number | null>(null)
@@ -77,16 +78,19 @@ export default function ProjectionChart({ baseline, scenario, currency, overview
   const baseBalances = baseline?.series.filter(p => p.year <= HORIZON).map(p => p.balance) ?? []
   const whatIfBalances = scenario?.series.filter(p => p.year <= HORIZON).map(p => p.balance) ?? []
   const maxBalance = Math.max(TARGET_AMOUNT, ...baseBalances, ...whatIfBalances)
+  const minimumBalance = Math.min(0, ...baseBalances, ...whatIfBalances)
   const maxY = Math.max(TARGET_AMOUNT, Math.ceil(maxBalance / 500_000) * 500_000)
+  // Unlike investments, net worth can be negative. Keep underwater profiles visible.
+  const minY = Math.min(0, Math.floor(minimumBalance / 250_000) * 250_000)
   const x = (year: number) => PAD.left + year / HORIZON * INNER_W
-  const y = (balance: number) => PAD.top + (1 - balance / maxY) * INNER_H
+  const y = (balance: number) => PAD.top + (1 - (balance - minY) / (maxY - minY)) * INNER_H
 
-  const baselinePoints = useMemo<readonly Point[]>(() => baseBalances.map((balance, year) => [x(year), y(balance)]), [baseline, maxY]) // eslint-disable-line react-hooks/exhaustive-deps
-  const scenarioPoints = useMemo<readonly Point[]>(() => whatIfBalances.map((balance, year) => [x(year), y(balance)]), [scenario, maxY]) // eslint-disable-line react-hooks/exhaustive-deps
+  const baselinePoints = useMemo<readonly Point[]>(() => baseBalances.map((balance, year) => [x(year), y(balance)]), [baseline, maxY, minY]) // eslint-disable-line react-hooks/exhaustive-deps
+  const scenarioPoints = useMemo<readonly Point[]>(() => whatIfBalances.map((balance, year) => [x(year), y(balance)]), [scenario, maxY, minY]) // eslint-disable-line react-hooks/exhaustive-deps
   const pathsOverlap = Boolean(baseline && scenario && baseline.series.every((point, index) => Math.abs(point.balance - scenario.series[index].balance) < .01))
   const differenceAt40 = baseline && scenario ? scenario.valueAt40Years - baseline.valueAt40Years : null
 
-  if (!baseline && !scenario) return <div className="chart-empty">Enter an invested balance (0 is fine) to see a projection.</div>
+  if (!baseline && !scenario) return <div className="chart-empty">Enter your starting amounts to see a projection.</div>
 
   const clampYear = (n: number) => Math.min(HORIZON, Math.max(0, Math.round(n)))
   const updatePointer = (event: PointerEvent<SVGSVGElement>) => {
@@ -110,24 +114,27 @@ export default function ProjectionChart({ baseline, scenario, currency, overview
 
   return <div className="projection-figure projection-figure--living">
     <div className="chart-legend">
-      {overview ? <span><i className="legend-scenario"/> Your investment path</span> : <><span><i className="legend-base"/> Starting path</span><span><i className="legend-scenario"/> With changes</span></>}
+      {overview ? <span><i className="legend-scenario"/> Your {subject === 'networth' ? 'net worth' : 'investment'} path</span> : <><span><i className="legend-base"/> Starting path</span><span><i className="legend-scenario"/> With changes</span></>}
       <small>40 years · {currency}</small>
     </div>
     <svg
       ref={chart}
       viewBox={`0 0 ${W} ${H}`}
       role="group"
-      aria-label="Investment projection over 40 years. Use the left and right arrow keys to inspect each year. The lines are illustrations using your assumptions, not forecasts."
+      aria-label={`${subject === 'networth' ? 'Net-worth' : 'Investment'} projection over 40 years. Use left and right arrow keys to inspect each year. The lines illustrate assumptions, not forecasts.`}
       tabIndex={0}
       onPointerMove={updatePointer}
       onPointerLeave={() => setInspectYear(null)}
       onKeyDown={keyboardInspect}
       preserveAspectRatio="xMidYMid meet"
     >
-      {[0, .25, .5, .75, 1].map(t => <g key={t}>
-        <line x1={PAD.left} x2={W-PAD.right} y1={y(t*maxY)} y2={y(t*maxY)} stroke="currentColor" strokeOpacity=".11" strokeDasharray="2 7" />
-        <text x={PAD.left-10} y={y(t*maxY)+4} textAnchor="end" fontSize="11" fill="currentColor" opacity=".73">{currencySymbol(currency)}{(t*maxY/1e6).toFixed(t*maxY%1e6===0 ? 0 : 2)}m</text>
-      </g>)}
+      {[0, .25, .5, .75, 1].map(t => {
+        const value = minY + t * (maxY - minY)
+        return <g key={t}>
+          <line x1={PAD.left} x2={W-PAD.right} y1={y(value)} y2={y(value)} stroke="currentColor" strokeOpacity=".11" strokeDasharray="2 7" />
+          <text x={PAD.left-10} y={y(value)+4} textAnchor="end" fontSize="11" fill="currentColor" opacity=".73">{value < 0 ? '−' : ''}{currencySymbol(currency)}{(Math.abs(value)/1e6).toFixed(Math.abs(value)%1e6===0 ? 0 : 2)}m</text>
+        </g>
+      })}
       {[0,10,20,30,40].map(year => <text key={year} x={x(year)} y={H-8} textAnchor="middle" fontSize="11" fill="currentColor" opacity=".73">{year}y</text>)}
       <line x1={PAD.left} x2={W-PAD.right} y1={y(TARGET_AMOUNT)} y2={y(TARGET_AMOUNT)} stroke="var(--secondary)" strokeOpacity=".65" strokeDasharray="4 6" />
       <text x={W-PAD.right-2} y={y(TARGET_AMOUNT)-8} textAnchor="end" fontSize="11" fill="var(--secondary)">{currencySymbol(currency)}1M milestone</text>
@@ -153,6 +160,6 @@ export default function ProjectionChart({ baseline, scenario, currency, overview
     </div>
     {!overview && pathsOverlap && <p className="chart-caveat" role="status"><strong>The paths currently overlap.</strong> Change your monthly investment, starting balance, or assumed return to see a different route.</p>}
     {!overview && !pathsOverlap && differenceAt40 !== null && <p className="chart-caveat" role="status"><strong>Difference after 40 years:</strong> {differenceAt40 >= 0 ? '+' : '−'}{formatMoney(Math.abs(differenceAt40), currency)} compared with your starting path.</p>}
-    {!overview && <p className="chart-caveat">{formatMoney(scenario?.valueAt40Years ?? baseline?.valueAt40Years ?? 0, currency)} after 40 years if the assumptions hold.</p>}
+    {!overview && <p className="chart-caveat">{formatMoney(scenario?.valueAt40Years ?? baseline?.valueAt40Years ?? 0, currency)} in {subject === 'networth' ? 'net worth' : 'investments'} after 40 years under these assumptions.</p>}
   </div>
 }
